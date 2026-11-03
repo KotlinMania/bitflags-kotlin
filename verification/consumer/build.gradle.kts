@@ -1,5 +1,10 @@
-import java.security.MessageDigest
-import java.util.Properties
+import groovy.json.JsonOutput
+import io.github.kotlinmania.build.AndroidClasspathVerifier
+import io.github.kotlinmania.build.BuildToolTask
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.component.ModuleComponentSelector
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
+import org.gradle.api.tasks.testing.Test
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsEnvSpec
 import org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsRootExtension
@@ -7,11 +12,8 @@ import org.jetbrains.kotlin.gradle.targets.js.yarn.YarnRootEnvSpec
 import org.jetbrains.kotlin.gradle.targets.js.yarn.YarnRootExtension
 import org.jetbrains.kotlin.gradle.targets.wasm.nodejs.WasmNodeJsEnvSpec
 import org.jetbrains.kotlin.gradle.targets.wasm.yarn.WasmYarnRootEnvSpec
-import groovy.json.JsonOutput
-import org.gradle.api.artifacts.component.ModuleComponentIdentifier
-import org.gradle.api.artifacts.component.ModuleComponentSelector
-import org.gradle.api.artifacts.result.ResolvedDependencyResult
-import org.gradle.api.tasks.testing.Test
+import java.security.MessageDigest
+import java.util.Properties
 
 plugins {
     kotlin("multiplatform") version "2.4.20"
@@ -53,58 +55,91 @@ tasks.withType<Test>().configureEach { outputs.upToDateWhen { false } }
 kotlin.targets.named("android") {
     compilations.named("main") {
         val compileDependencies = configurations.getByName(compileDependencyConfigurationName)
-        val runtimeDependencies = configurations.named(
-            compileDependencyConfigurationName.replace("CompileClasspath", "RuntimeClasspath"),
-        )
+        val runtimeDependencies =
+            configurations.named(
+                compileDependencyConfigurationName.replace("CompileClasspath", "RuntimeClasspath"),
+            )
         val classpathReceipt = layout.buildDirectory.file("reports/publication/raw-classpaths.json")
-        val writeClasspath = tasks.register("writeAndroidPublicationClasspath") {
-            outputs.file(classpathReceipt)
-            outputs.upToDateWhen { false }
-            doLast {
-                val paths = mapOf(
-                    "compile" to compileDependencies,
-                    "runtime" to runtimeDependencies.get(),
-                ).mapValues { (scope, configuration) ->
-                    val artifacts = configuration.incoming.artifacts.artifacts.map { it.file }.distinct()
-                    check(artifacts.isNotEmpty() && artifacts.all { it.extension in setOf("aar", "jar") }) {
-                        "Unsupported raw Android $scope classpath: $artifacts"
+        val writeClasspath =
+            tasks.register("writeAndroidPublicationClasspath") {
+                outputs.file(classpathReceipt)
+                outputs.upToDateWhen { false }
+                doLast {
+                    val paths =
+                        mapOf(
+                            "compile" to compileDependencies,
+                            "runtime" to runtimeDependencies.get(),
+                        ).mapValues { (scope, configuration) ->
+                            val artifacts =
+                                configuration.incoming.artifacts.artifacts
+                                    .map { it.file }
+                                    .distinct()
+                            check(artifacts.isNotEmpty() && artifacts.all { it.extension in setOf("aar", "jar") }) {
+                                "Unsupported raw Android $scope classpath: $artifacts"
+                            }
+                            artifacts.sortedBy { it.absolutePath }.map { it.absolutePath }
+                        }
+                    classpathReceipt.get().asFile.apply {
+                        parentFile.mkdirs()
+                        writeText(JsonOutput.prettyPrint(JsonOutput.toJson(paths)) + "\n")
                     }
-                    artifacts.sortedBy { it.absolutePath }.map { it.absolutePath }
+                    val selected =
+                        compileDependencies.incoming.resolutionResult.rootComponent
+                            .get()
+                            .dependencies
+                            .filterIsInstance<ResolvedDependencyResult>()
+                            .filter { dependency ->
+                                (dependency.requested as? ModuleComponentSelector)?.module == "bitflags-kotlin"
+                            }
+                    check(selected.size == 1) { "Expected exactly one BitFlags root dependency" }
+                    val variant =
+                        selected
+                            .single()
+                            .resolvedVariant.externalVariant
+                            .orElse(selected.single().resolvedVariant)
+                    val owner = variant.owner as ModuleComponentIdentifier
+                    val attributes =
+                        variant.attributes.keySet().associate {
+                            it.name to variant.attributes.getAttribute(it).toString()
+                        }
+                    check(
+                        owner.group == "io.github.kotlinmania" && owner.module == "bitflags-kotlin-android" &&
+                            owner.version == providers.gradleProperty("producerVersion").get(),
+                    )
+                    check(
+                        attributes["org.jetbrains.kotlin.platform.type"] == "androidJvm" &&
+                            attributes["org.gradle.libraryelements"] == "aar" &&
+                            attributes["org.gradle.jvm.environment"] == "android",
+                    )
+                    layout.buildDirectory.file("reports/publication/selected-variant.json").get().asFile.writeText(
+                        JsonOutput.prettyPrint(
+                            JsonOutput.toJson(
+                                mapOf(
+                                    "group" to owner.group,
+                                    "module" to owner.module,
+                                    "version" to owner.version,
+                                    "attributes" to attributes,
+                                ),
+                            ),
+                        ) + "\n",
+                    )
                 }
-                classpathReceipt.get().asFile.apply {
-                    parentFile.mkdirs()
-                    writeText(JsonOutput.prettyPrint(JsonOutput.toJson(paths)) + "\n")
-                }
-                val selected = compileDependencies.incoming.resolutionResult.rootComponent.get().dependencies
-                    .filterIsInstance<ResolvedDependencyResult>().filter { dependency ->
-                        (dependency.requested as? ModuleComponentSelector)?.module == "bitflags-kotlin"
-                    }
-                check(selected.size == 1) { "Expected exactly one BitFlags root dependency" }
-                val variant = selected.single().resolvedVariant.externalVariant
-                    .orElse(selected.single().resolvedVariant)
-                val owner = variant.owner as ModuleComponentIdentifier
-                val attributes = variant.attributes.keySet().associate {
-                    it.name to variant.attributes.getAttribute(it).toString()
-                }
-                check(owner.group == "io.github.kotlinmania" && owner.module == "bitflags-kotlin-android" &&
-                    owner.version == providers.gradleProperty("producerVersion").get())
-                check(attributes["org.jetbrains.kotlin.platform.type"] == "androidJvm" &&
-                    attributes["org.gradle.libraryelements"] == "aar" &&
-                    attributes["org.gradle.jvm.environment"] == "android")
-                layout.buildDirectory.file("reports/publication/selected-variant.json").get().asFile.writeText(
-                    JsonOutput.prettyPrint(JsonOutput.toJson(mapOf(
-                        "group" to owner.group, "module" to owner.module, "version" to owner.version,
-                        "attributes" to attributes,
-                    ))) + "\n",
+            }
+        val checkClasspath =
+            tasks.register<BuildToolTask>("checkAndroidPublicationClasspath") {
+                dependsOn(writeClasspath)
+                mustRunAfter(hostTests)
+                toolClass.set(AndroidClasspathVerifier::class.java.name)
+                arguments.addAll(
+                    classpathReceipt.get().asFile.absolutePath,
+                    "--configurations",
+                    "--receipt",
+                    layout.buildDirectory
+                        .file("reports/publication/duplicates.json")
+                        .get()
+                        .asFile.absolutePath,
                 )
             }
-        }
-        val checkClasspath = tasks.register<Exec>("checkAndroidPublicationClasspath") {
-            dependsOn(writeClasspath)
-            mustRunAfter(hostTests)
-            commandLine("python3", file("../check_android_classpath.py"), classpathReceipt.get().asFile,
-                "--configurations", "--receipt", layout.buildDirectory.file("reports/publication/duplicates.json").get().asFile)
-        }
         // Preserve diagnostics after a test failure without converting either result to success.
         hostTests.configureEach { finalizedBy(checkClasspath) }
     }
@@ -114,34 +149,41 @@ kotlin.targets.named("android") {
 kotlin.targets.named("jvm") {
     compilations.named("main") {
         val compileDependencies = configurations.getByName(compileDependencyConfigurationName)
-        val runtimeDependencies = configurations.named(
-            compileDependencyConfigurationName.replace("CompileClasspath", "RuntimeClasspath"),
-        )
+        val runtimeDependencies =
+            configurations.named(
+                compileDependencyConfigurationName.replace("CompileClasspath", "RuntimeClasspath"),
+            )
         val receipt = layout.buildDirectory.file("reports/publication/jvm-classpaths.json")
-        val writeJvmClasspath = tasks.register("writeJvmPublicationClasspath") {
-            outputs.file(receipt)
-            outputs.upToDateWhen { false }
-            doLast {
-                val paths = mapOf("compile" to compileDependencies, "runtime" to runtimeDependencies.get())
-                    .mapValues { (_, configuration) ->
-                        configuration.incoming.artifacts.artifacts.map { it.file }.distinct()
-                            .also { artifacts -> check(artifacts.isNotEmpty() && artifacts.all { it.extension == "jar" }) }
-                            .sortedBy { it.absolutePath }.map { it.absolutePath }
+        val writeJvmClasspath =
+            tasks.register("writeJvmPublicationClasspath") {
+                outputs.file(receipt)
+                outputs.upToDateWhen { false }
+                doLast {
+                    val paths =
+                        mapOf("compile" to compileDependencies, "runtime" to runtimeDependencies.get())
+                            .mapValues { (_, configuration) ->
+                                configuration.incoming.artifacts.artifacts
+                                    .map { it.file }
+                                    .distinct()
+                                    .also { artifacts -> check(artifacts.isNotEmpty() && artifacts.all { it.extension == "jar" }) }
+                                    .sortedBy { it.absolutePath }
+                                    .map { it.absolutePath }
+                            }
+                    receipt.get().asFile.apply {
+                        parentFile.mkdirs()
+                        writeText(JsonOutput.prettyPrint(JsonOutput.toJson(paths)) + "\n")
                     }
-                receipt.get().asFile.apply {
-                    parentFile.mkdirs()
-                    writeText(JsonOutput.prettyPrint(JsonOutput.toJson(paths)) + "\n")
                 }
             }
-        }
         tasks.named("jvmTest") { finalizedBy(writeJvmClasspath) }
     }
 }
 
 // Use the producer's existing test-toolchain pins without selecting new versions.
-val producerProperties = Properties().apply {
-    file("../../gradle.properties").inputStream().use { load(it) }
-}
+val producerProperties =
+    Properties().apply {
+        file("../../gradle.properties").inputStream().use { load(it) }
+    }
 rootProject.extensions.configure<NodeJsEnvSpec>("kotlinNodeJsSpec") {
     version.set(producerProperties.getProperty("node.version"))
 }
@@ -169,27 +211,40 @@ rootProject.extensions.configure<NodeJsRootExtension>("kotlinNodeJs") {
 }
 
 listOf("js" to "jsNodeTest", "wasmJs" to "wasmJsNodeTest", "wasmWasi" to "wasmWasiNodeTest").forEach { (target, test) ->
-    val compilation = kotlin.targets.getByName(target).compilations.getByName("main")
+    val compilation =
+        kotlin.targets
+            .getByName(target)
+            .compilations
+            .getByName("main")
     val dependencies = configurations.getByName(compilation.compileDependencyConfigurationName)
-    val receipt = tasks.register("write${target.replaceFirstChar { it.uppercase() }}PublicationClasspath") {
-        doLast {
-            val entries = dependencies.incoming.artifacts.artifacts.map { artifact ->
-                mapOf(
-                    "component" to artifact.id.componentIdentifier.displayName,
-                    "file" to artifact.file.absolutePath,
-                    "sha256" to MessageDigest.getInstance("SHA-256").digest(artifact.file.readBytes())
-                        .joinToString("") { "%02x".format(it) },
-                    "attributes" to artifact.variant.attributes.keySet().associate {
-                        it.name to artifact.variant.attributes.getAttribute(it).toString()
-                    },
-                )
-            }
-            layout.buildDirectory.file("reports/publication/$target-classpath.json").get().asFile.apply {
-                parentFile.mkdirs()
-                writeText(JsonOutput.prettyPrint(JsonOutput.toJson(entries)) + "\n")
+    val receipt =
+        tasks.register("write${target.replaceFirstChar { it.uppercase() }}PublicationClasspath") {
+            doLast {
+                val entries =
+                    dependencies.incoming.artifacts.artifacts.map { artifact ->
+                        mapOf(
+                            "component" to artifact.id.componentIdentifier.displayName,
+                            "file" to artifact.file.absolutePath,
+                            "sha256" to
+                                MessageDigest
+                                    .getInstance("SHA-256")
+                                    .digest(artifact.file.readBytes())
+                                    .joinToString("") { "%02x".format(it) },
+                            "attributes" to
+                                artifact.variant.attributes.keySet().associate {
+                                    it.name to
+                                        artifact.variant.attributes
+                                            .getAttribute(it)
+                                            .toString()
+                                },
+                        )
+                    }
+                layout.buildDirectory.file("reports/publication/$target-classpath.json").get().asFile.apply {
+                    parentFile.mkdirs()
+                    writeText(JsonOutput.prettyPrint(JsonOutput.toJson(entries)) + "\n")
+                }
             }
         }
-    }
     tasks.named(test) {
         outputs.upToDateWhen { false }
         finalizedBy(receipt)
