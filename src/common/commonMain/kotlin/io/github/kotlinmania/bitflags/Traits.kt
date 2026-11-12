@@ -250,4 +250,5 @@ public abstract class Flags<B : Flags<B>>(
  */
 public abstract class BitFlags<B : BitFlags<B>>(
     bits: ULong,
-) : Flags<B>(bits), ImplementedByBitFlagsMacro
+) : Flags<B>(bits),
+    ImplementedByBitFlagsMacro
