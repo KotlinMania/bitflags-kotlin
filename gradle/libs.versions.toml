@@ -12,6 +12,7 @@ kotlinxBenchmark = "0.5.0"
 
 androidxTestRunner = "1.7.0"
 rustLang = "0.3.0"
+serde = "0.1.12"
 
 [plugins]
 android-kotlin-multiplatform-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "androidKmp" }
@@ -33,11 +34,14 @@ kotlinx-benchmark-runtime = { module = "org.jetbrains.kotlinx:kotlinx-benchmark-
 
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }
 rust-lang-kotlin = { module = "io.github.kotlinmania:rust-lang-kotlin", version.ref = "rustLang" }
+serde-kotlin = { module = "io.github.kotlinmania:serde-kotlin", version.ref = "serde" }
 
 [bundles]
-template-commonMain = [
-  "kotlinx-coroutines-core",
-  "collections-immutable",
+bitflags-commonMainApi = [
+  "serde-kotlin",
+]
+bitflags-commonMain = [
+  "rust-lang-kotlin",
 ]
 rust-lang-commonMain = [
   "rust-lang-kotlin",

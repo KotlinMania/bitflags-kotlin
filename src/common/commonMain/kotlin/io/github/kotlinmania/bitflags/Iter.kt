@@ -4,7 +4,7 @@ package io.github.kotlinmania.bitflags
 /**
  * A named flag yielded by flag iterators.
  */
-public data class NamedFlag<B : Flags<B>>(
+public data class NamedFlag<B : FlagsContract>(
     public val name: String,
     public val flag: B,
 ) {
@@ -19,7 +19,7 @@ public data class NamedFlag<B : Flags<B>>(
  * Defined named flags are yielded first, with any remaining bits yielded as a
  * final flags value.
  */
-public class Iter<B : Flags<B>> private constructor(
+public class Iter<B : FlagsContract> private constructor(
     private val inner: IterNames<B>,
 ) : Iterator<B> {
     internal constructor(flags: Flags<B>) : this(IterNames(flags))
@@ -30,14 +30,14 @@ public class Iter<B : Flags<B>> private constructor(
         /**
          * Create an iterator over the flags values in [flags].
          */
-        public fun <B : Flags<B>> new(flags: Flags<B>): Iter<B> = Iter(flags)
+        public fun <B : FlagsContract> new(flags: Flags<B>): Iter<B> = Iter(flags)
 
         /**
          * Internal constructor used by bitflags generation.
          */
-        public fun <B : Flags<B>> privateConstNew(
+        public fun <B : FlagsContract> privateConstNew(
             flags: List<Flag<B>>,
-            source: B,
+            source: Flags<B>,
             remaining: B,
         ): Iter<B> = Iter(IterNames.privateConstNew(flags, source, remaining))
     }
@@ -53,7 +53,7 @@ public class Iter<B : Flags<B>> private constructor(
             done = true
             val remaining = inner.remaining()
             if (!remaining.isEmpty()) {
-                return remaining.fromBitsRetain(remaining.bits())
+                return remaining
             }
         }
 
@@ -64,15 +64,15 @@ public class Iter<B : Flags<B>> private constructor(
 /**
  * An iterator over contained, defined, named flags.
  */
-public class IterNames<B : Flags<B>> private constructor(
+public class IterNames<B : FlagsContract> private constructor(
     private val definitions: List<Flag<B>>,
-    private val source: B,
+    private val source: Flags<B>,
     private var remainingValue: B,
 ) : Iterator<NamedFlag<B>> {
     internal constructor(flags: Flags<B>) : this(
-        flags.flags(),
-        flags.fromBitsRetain(flags.bits()),
-        flags.fromBitsRetain(flags.bits()),
+        definitions = flags.flags(),
+        source = flags,
+        remainingValue = flags.fromBitsRetain(flags.bits()),
     )
 
     private var index = 0
@@ -100,9 +100,12 @@ public class IterNames<B : Flags<B>> private constructor(
                 continue
             }
 
-            val value = source.fromBitsRetain(flag.value().bits())
-            if (source.contains(value) && remainingValue.intersects(value)) {
-                remainingValue = remainingValue.remove(value)
+            val flagBits = flag.value().bits()
+            val value = source.fromBitsRetain(flagBits)
+            val sourceContainsValue = (source.bits() and flagBits) == flagBits
+            val remainingIntersectsValue = (remainingValue.bits() and flagBits) != 0uL
+            if (sourceContainsValue && remainingIntersectsValue) {
+                remainingValue = source.fromBitsRetain(remainingValue.bits() and flagBits.inv())
                 nextValue = NamedFlag(flag.name(), value)
                 return true
             }
@@ -125,23 +128,28 @@ public class IterNames<B : Flags<B>> private constructor(
         /**
          * Create an iterator over the named flags in [flags].
          */
-        public fun <B : Flags<B>> new(flags: Flags<B>): IterNames<B> = IterNames(flags)
+        public fun <B : FlagsContract> new(flags: Flags<B>): IterNames<B> = IterNames(flags)
 
         /**
          * Internal constructor used by bitflags generation.
          */
-        public fun <B : Flags<B>> privateConstNew(
+        public fun <B : FlagsContract> privateConstNew(
             flags: List<Flag<B>>,
-            source: B,
+            source: Flags<B>,
             remaining: B,
-        ): IterNames<B> = IterNames(flags, source, remaining)
+        ): IterNames<B> =
+            IterNames(
+                definitions = flags,
+                source = source,
+                remainingValue = remaining,
+            )
     }
 }
 
 /**
  * An iterator over all defined named flags.
  */
-public class IterDefinedNames<B : Flags<B>> internal constructor(
+public class IterDefinedNames<B : FlagsContract> internal constructor(
     flags: Flags<B>,
 ) : Iterator<NamedFlag<B>> {
     private val definitions = flags.flags()
@@ -152,7 +160,7 @@ public class IterDefinedNames<B : Flags<B>> internal constructor(
         /**
          * Create an iterator over all defined named flags in [flags].
          */
-        public fun <B : Flags<B>> new(flags: Flags<B>): IterDefinedNames<B> = IterDefinedNames(flags)
+        public fun <B : FlagsContract> new(flags: Flags<B>): IterDefinedNames<B> = IterDefinedNames(flags)
     }
 
     override fun hasNext(): Boolean {

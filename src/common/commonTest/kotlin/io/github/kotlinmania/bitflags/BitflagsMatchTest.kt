@@ -1,13 +1,9 @@
 // port-lint: tests tests/bitflags_match.rs
-@file:OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
-
 package io.github.kotlinmania.bitflags
 
-import kotlin.native.HiddenFromObjC
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-@HiddenFromObjC
 public class MatchFlags private constructor(
     bits: ULong,
 ) : BitFlags<MatchFlags>(bits) {

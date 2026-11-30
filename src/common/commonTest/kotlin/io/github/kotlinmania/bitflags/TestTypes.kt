@@ -1,11 +1,6 @@
 // port-lint: source tests.rs
-@file:OptIn(kotlin.experimental.ExperimentalObjCRefinement::class)
-
 package io.github.kotlinmania.bitflags
 
-import kotlin.native.HiddenFromObjC
-
-@HiddenFromObjC
 public class TestFlags private constructor(
     bits: ULong,
 ) : BitFlags<TestFlags>(bits) {
@@ -57,7 +52,6 @@ public class TestFlags private constructor(
     }
 }
 
-@HiddenFromObjC
 public class TestFlagsInvert private constructor(
     bits: ULong,
 ) : BitFlags<TestFlagsInvert>(bits) {
@@ -109,7 +103,6 @@ public class TestFlagsInvert private constructor(
     }
 }
 
-@HiddenFromObjC
 public class TestZero private constructor(
     bits: ULong,
 ) : BitFlags<TestZero>(bits) {
@@ -155,7 +148,6 @@ public class TestZero private constructor(
     }
 }
 
-@HiddenFromObjC
 public class TestZeroOne private constructor(
     bits: ULong,
 ) : BitFlags<TestZeroOne>(bits) {
@@ -199,7 +191,6 @@ public class TestZeroOne private constructor(
     }
 }
 
-@HiddenFromObjC
 public class TestUnicode private constructor(
     bits: ULong,
 ) : BitFlags<TestUnicode>(bits) {
@@ -243,7 +234,6 @@ public class TestUnicode private constructor(
     }
 }
 
-@HiddenFromObjC
 public class TestEmpty private constructor(
     bits: ULong,
 ) : BitFlags<TestEmpty>(bits) {
@@ -280,7 +270,6 @@ public class TestEmpty private constructor(
     }
 }
 
-@HiddenFromObjC
 public class TestOverlapping private constructor(
     bits: ULong,
 ) : BitFlags<TestOverlapping>(bits) {
@@ -324,7 +313,6 @@ public class TestOverlapping private constructor(
     }
 }
 
-@HiddenFromObjC
 public class TestOverlappingFull private constructor(
     bits: ULong,
 ) : BitFlags<TestOverlappingFull>(bits) {
@@ -376,7 +364,6 @@ public class TestOverlappingFull private constructor(
     }
 }
 
-@HiddenFromObjC
 public class TestExternal private constructor(
     bits: ULong,
 ) : BitFlags<TestExternal>(bits) {
@@ -430,7 +417,6 @@ public class TestExternal private constructor(
     }
 }
 
-@HiddenFromObjC
 public class TestExternalFull private constructor(
     bits: ULong,
 ) : BitFlags<TestExternalFull>(bits) {

@@ -57,13 +57,64 @@ public interface PublicFlags
 public interface ImplementedByBitFlagsMacro
 
 /**
+ * Shared non-recursive base contract for all [Flags] sets, carrying the underlying
+ * unsigned 64-bit storage while avoiding self-referential generic upper-bound recursion
+ * during Swift Export type projection.
+ */
+public abstract class FlagsContract internal constructor(
+    private val rawBits: ULong,
+) {
+    /**
+     * Get the underlying bits value.
+     */
+    public fun bits(): ULong = rawBits
+
+    /**
+     * Whether all bits are unset.
+     */
+    public fun isEmpty(): Boolean = rawBits == 0uL
+
+    internal abstract fun allBitsMask(): ULong
+
+    internal abstract fun retainBitsContract(bits: ULong): FlagsContract
+
+    internal abstract fun emptyBitsContract(): FlagsContract
+
+    internal abstract fun truncateBitsContract(bits: ULong): FlagsContract
+
+    internal abstract fun fromNameContract(name: String): FlagsContract?
+
+    internal abstract fun iterNamesContract(): IterNames<out FlagsContract>
+
+    /**
+     * Get the known bits from this flags value.
+     */
+    public fun knownBits(): ULong = bits() and allBitsMask()
+
+    /**
+     * Get the unknown bits from this flags value.
+     */
+    public fun unknownBits(): ULong = bits() and allBitsMask().inv()
+
+    /**
+     * Whether any unknown bits are set.
+     */
+    public fun containsUnknownBits(): Boolean = unknownBits() != 0uL
+
+    /**
+     * Whether all known bits are set.
+     */
+    public fun isAll(): Boolean = (allBitsMask() or bits()) == bits()
+}
+
+/**
  * A set of defined flags using an unsigned integer as storage.
  *
  * Concrete flag sets define their named values and exact bits conversion.
  */
-public abstract class Flags<B : Flags<B>>(
-    private val rawBits: ULong,
-) {
+public abstract class Flags<B : FlagsContract>(
+    rawBits: ULong,
+) : FlagsContract(rawBits) {
     /**
      * The flags known by this flag set.
      */
@@ -74,46 +125,38 @@ public abstract class Flags<B : Flags<B>>(
      */
     public abstract fun fromBitsRetain(bits: ULong): B
 
+    override fun allBitsMask(): ULong {
+        var mask = 0uL
+        for (flag in flags()) {
+            mask = mask or flag.value().bits()
+        }
+        return mask
+    }
+
+    override fun retainBitsContract(bits: ULong): FlagsContract = fromBitsRetain(bits)
+
+    override fun emptyBitsContract(): FlagsContract = empty()
+
+    override fun truncateBitsContract(bits: ULong): FlagsContract = fromBitsTruncate(bits)
+
+    override fun fromNameContract(name: String): FlagsContract? = fromName(name)
+
+    override fun iterNamesContract(): IterNames<out FlagsContract> = iterNames()
+
     /**
      * Get a flags value with all bits unset.
      */
-    public fun empty(): B = fromBitsRetain(0uL)
+    public open fun empty(): B = fromBitsRetain(0uL)
 
     /**
      * Get a flags value with all known bits set.
      */
-    public fun all(): B {
-        var truncated = 0uL
-        for (flag in flags()) {
-            truncated = truncated or flag.value().bits()
-        }
-        return fromBitsRetain(truncated)
-    }
-
-    /**
-     * Get the known bits from this flags value.
-     */
-    public fun knownBits(): ULong = bits() and all().bits()
-
-    /**
-     * Get the unknown bits from this flags value.
-     */
-    public fun unknownBits(): ULong = bits() and all().bits().inv()
-
-    /**
-     * Whether any unknown bits are set.
-     */
-    public fun containsUnknownBits(): Boolean = unknownBits() != 0uL
-
-    /**
-     * Get the underlying bits value.
-     */
-    public fun bits(): ULong = rawBits
+    public open fun all(): B = fromBitsRetain(allBitsMask())
 
     /**
      * Convert from a bits value, returning null if unknown bits are set.
      */
-    public fun fromBits(bits: ULong): B? {
+    public open fun fromBits(bits: ULong): B? {
         val truncated = fromBitsTruncate(bits)
         return if (truncated.bits() == bits) truncated else null
     }
@@ -121,12 +164,12 @@ public abstract class Flags<B : Flags<B>>(
     /**
      * Convert from a bits value, unsetting any unknown bits.
      */
-    public fun fromBitsTruncate(bits: ULong): B = fromBitsRetain(bits and all().bits())
+    public open fun fromBitsTruncate(bits: ULong): B = fromBitsRetain(bits and allBitsMask())
 
     /**
      * Get a flags value with the bits of a named flag set.
      */
-    public fun fromName(name: String): B? {
+    public open fun fromName(name: String): B? {
         if (name.isEmpty()) {
             return null
         }
@@ -156,79 +199,69 @@ public abstract class Flags<B : Flags<B>>(
     public fun iterDefinedNames(): IterDefinedNames<B> = IterDefinedNames(this)
 
     /**
-     * Whether all bits are unset.
-     */
-    public fun isEmpty(): Boolean = bits() == 0uL
-
-    /**
-     * Whether all known bits are set.
-     */
-    public fun isAll(): Boolean = (all().bits() or bits()) == bits()
-
-    /**
      * Whether any set bits in [other] are also set in this value.
      */
-    public fun intersects(other: B): Boolean = (bits() and other.bits()) != 0uL
+    public open fun intersects(other: B): Boolean = (bits() and other.bits()) != 0uL
 
     /**
      * Whether all set bits in [other] are also set in this value.
      */
-    public fun contains(other: B): Boolean = (bits() and other.bits()) == other.bits()
+    public open fun contains(other: B): Boolean = (bits() and other.bits()) == other.bits()
 
     /**
      * Remove unknown bits.
      */
-    public fun truncate(): B = fromBitsTruncate(bits())
+    public open fun truncate(): B = fromBitsTruncate(bits())
 
     /**
      * The bitwise or of the bits in two flag values.
      */
-    public fun insert(other: B): B = union(other)
+    public open fun insert(other: B): B = union(other)
 
     /**
      * The intersection of this value with the complement of [other].
      */
-    public fun remove(other: B): B = difference(other)
+    public open fun remove(other: B): B = difference(other)
 
     /**
      * The bitwise exclusive-or of the bits in two flag values.
      */
-    public fun toggle(other: B): B = symmetricDifference(other)
+    public open fun toggle(other: B): B = symmetricDifference(other)
 
     /**
      * Insert [other] when [value] is true, otherwise remove it.
      */
-    public fun set(other: B, value: Boolean): B = if (value) insert(other) else remove(other)
+    public open fun set(other: B, value: Boolean): B = if (value) insert(other) else remove(other)
 
     /**
      * Unset all bits.
      */
-    public fun clear(): B = empty()
+    public open fun clear(): B = empty()
 
     /**
      * The bitwise and of two flag values.
      */
-    public fun intersection(other: B): B = fromBitsRetain(bits() and other.bits())
+    public open fun intersection(other: B): B = fromBitsRetain(bits() and other.bits())
 
     /**
      * The bitwise or of two flag values.
      */
-    public fun union(other: B): B = fromBitsRetain(bits() or other.bits())
+    public open fun union(other: B): B = fromBitsRetain(bits() or other.bits())
 
     /**
      * The intersection of this value with the complement of [other].
      */
-    public fun difference(other: B): B = fromBitsRetain(bits() and other.bits().inv())
+    public open fun difference(other: B): B = fromBitsRetain(bits() and other.bits().inv())
 
     /**
      * The bitwise exclusive-or of two flag values.
      */
-    public fun symmetricDifference(other: B): B = fromBitsRetain(bits() xor other.bits())
+    public open fun symmetricDifference(other: B): B = fromBitsRetain(bits() xor other.bits())
 
     /**
      * The bitwise negation of this flags value, truncated to known bits.
      */
-    public fun complement(): B = fromBitsTruncate(bits().inv())
+    public open fun complement(): B = fromBitsTruncate(bits().inv())
 
     public infix fun or(other: B): B = union(other)
 
@@ -248,7 +281,7 @@ public abstract class Flags<B : Flags<B>>(
 /**
  * Legacy flags contract for macro-generated flag sets.
  */
-public abstract class BitFlags<B : BitFlags<B>>(
+public abstract class BitFlags<B : FlagsContract>(
     bits: ULong,
 ) : Flags<B>(bits),
     ImplementedByBitFlagsMacro

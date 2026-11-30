@@ -1,6 +1,8 @@
 // port-lint: source parser.rs
 package io.github.kotlinmania.bitflags
 
+import io.github.kotlinmania.rustlang.core.result.Result
+
 /**
  * Encode a value as a hex string without `0x` prefix.
  */
@@ -68,7 +70,7 @@ public data class ParseError(
 /**
  * Display adapter for flags.
  */
-public class AsDisplay<B : Flags<B>>(
+public class AsDisplay<B : FlagsContract>(
     public val flags: B,
 ) {
     /**
@@ -86,9 +88,9 @@ public class AsDisplay<B : Flags<B>>(
  *
  * Any bits that aren't part of a contained flag will be formatted as a hex number.
  */
-public fun <B : Flags<B>> toWriter(flags: B, writer: Appendable) {
+public fun <B : FlagsContract> toWriter(flags: B, writer: Appendable) {
     var first = true
-    val iter = flags.iterNames()
+    val iter = flags.iterNamesContract()
 
     while (iter.hasNext()) {
         if (!first) {
@@ -113,8 +115,44 @@ public fun <B : Flags<B>> toWriter(flags: B, writer: Appendable) {
  *
  * Bits not part of a contained named flag are formatted as a hexadecimal value.
  */
-public fun <B : Flags<B>> toText(flags: B): String =
+public fun <B : FlagsContract> toText(flags: B): String =
     buildString { toWriter(flags, this) }
+
+internal fun parseFlagsBits(
+    input: String,
+    seed: FlagsContract,
+    allowHex: Boolean,
+): Result<ULong, ParseError> {
+    if (input.trim().isEmpty()) {
+        return Result.Ok(0uL)
+    }
+
+    var accumulatedBits = 0uL
+    for (part in input.split('|')) {
+        val flag = part.trim()
+        if (flag.isEmpty()) {
+            return Result.Err(ParseError.emptyFlag())
+        }
+
+        if (flag.startsWith("0x")) {
+            if (!allowHex) {
+                return Result.Err(ParseError.invalidHexFlag("unsupported hex flag value"))
+            }
+            val hex = flag.removePrefix("0x")
+            val bits =
+                hex.toULongOrNull(16)
+                    ?: return Result.Err(ParseError.invalidHexFlag(hex))
+            accumulatedBits = accumulatedBits or bits
+        } else {
+            val named =
+                seed.fromNameContract(flag)
+                    ?: return Result.Err(ParseError.invalidNamedFlag(flag))
+            accumulatedBits = accumulatedBits or named.bits()
+        }
+    }
+
+    return Result.Ok(accumulatedBits)
+}
 
 /**
  * Parse a flags value from text.
@@ -122,56 +160,30 @@ public fun <B : Flags<B>> toText(flags: B): String =
  * This function will fail on any names that don't correspond to defined flags.
  * Unknown bits will be retained.
  */
-public fun <B : Flags<B>> fromStr(input: String, seed: B): B {
-    var parsedFlags = seed.empty()
-    val trimmed = input.trim()
-
-    if (trimmed.isEmpty()) {
-        return parsedFlags
+public fun <B : FlagsContract> fromStr(input: String, seed: Flags<B>): B =
+    when (val parsed = parseFlagsBits(input, seed, allowHex = true)) {
+        is Result.Ok<ULong, ParseError> -> seed.fromBitsRetain(parsed.value)
+        is Result.Err<ULong, ParseError> -> throw IllegalArgumentException(parsed.error.toString())
     }
-
-    for (part in input.split('|')) {
-        val flag = part.trim()
-        if (flag.isEmpty()) {
-            throw IllegalArgumentException(ParseError.emptyFlag().toString())
-        }
-
-        val parsedFlag =
-            if (flag.startsWith("0x")) {
-                val hex = flag.removePrefix("0x")
-                val bits =
-                    hex.toULongOrNull(16)
-                        ?: throw IllegalArgumentException(ParseError.invalidHexFlag(hex).toString())
-                seed.fromBitsRetain(bits)
-            } else {
-                seed.fromName(flag)
-                    ?: throw IllegalArgumentException(ParseError.invalidNamedFlag(flag).toString())
-            }
-
-        parsedFlags = parsedFlags.insert(parsedFlag)
-    }
-
-    return parsedFlags
-}
 
 /**
  * Parse a flags value from text.
  *
  * Alias for [fromStr].
  */
-public fun <B : Flags<B>> fromText(input: String, seed: B): B = fromStr(input, seed)
+public fun <B : FlagsContract> fromText(input: String, seed: Flags<B>): B = fromStr(input, seed)
 
 /**
  * Write a flags value as text to [writer], ignoring any unknown bits.
  */
-public fun <B : Flags<B>> toWriterTruncate(flags: B, writer: Appendable) {
-    toWriter(flags.fromBitsTruncate(flags.bits()), writer)
+public fun <B : FlagsContract> toWriterTruncate(flags: B, writer: Appendable) {
+    toWriter(flags.truncateBitsContract(flags.bits()), writer)
 }
 
 /**
  * Write a flags value as text, ignoring unknown bits.
  */
-public fun <B : Flags<B>> toTextTruncate(flags: B): String =
+public fun <B : FlagsContract> toTextTruncate(flags: B): String =
     buildString { toWriterTruncate(flags, this) }
 
 /**
@@ -180,20 +192,21 @@ public fun <B : Flags<B>> toTextTruncate(flags: B): String =
  * This function will fail on any names that don't correspond to defined flags.
  * Unknown bits will be ignored.
  */
-public fun <B : Flags<B>> fromStrTruncate(input: String, seed: B): B =
+public fun <B : FlagsContract> fromStrTruncate(input: String, seed: Flags<B>): B =
     seed.fromBitsTruncate(fromStr(input, seed).bits())
 
 /**
  * Parse a flags value from text and discard unknown bits.
  */
-public fun <B : Flags<B>> fromTextTruncate(input: String, seed: B): B = fromStrTruncate(input, seed)
+public fun <B : FlagsContract> fromTextTruncate(input: String, seed: Flags<B>): B =
+    fromStrTruncate(input, seed)
 
 /**
  * Write only the contained, defined, named flags in a flags value as text into [writer].
  */
-public fun <B : Flags<B>> toWriterStrict(flags: B, writer: Appendable) {
+public fun <B : FlagsContract> toWriterStrict(flags: B, writer: Appendable) {
     var first = true
-    val iter = flags.iterNames()
+    val iter = flags.iterNamesContract()
 
     while (iter.hasNext()) {
         if (!first) {
@@ -207,7 +220,7 @@ public fun <B : Flags<B>> toWriterStrict(flags: B, writer: Appendable) {
 /**
  * Write only contained, defined, named flags in a flags value as text.
  */
-public fun <B : Flags<B>> toTextStrict(flags: B): String =
+public fun <B : FlagsContract> toTextStrict(flags: B): String =
     buildString { toWriterStrict(flags, this) }
 
 /**
@@ -216,36 +229,14 @@ public fun <B : Flags<B>> toTextStrict(flags: B): String =
  * This function will fail on any names that don't correspond to defined flags.
  * This function will fail to parse hex values.
  */
-public fun <B : Flags<B>> fromStrStrict(input: String, seed: B): B {
-    var parsedFlags = seed.empty()
-    val trimmed = input.trim()
-
-    if (trimmed.isEmpty()) {
-        return parsedFlags
+public fun <B : FlagsContract> fromStrStrict(input: String, seed: Flags<B>): B =
+    when (val parsed = parseFlagsBits(input, seed, allowHex = false)) {
+        is Result.Ok<ULong, ParseError> -> seed.fromBitsRetain(parsed.value)
+        is Result.Err<ULong, ParseError> -> throw IllegalArgumentException(parsed.error.toString())
     }
-
-    for (part in input.split('|')) {
-        val flag = part.trim()
-        if (flag.isEmpty()) {
-            throw IllegalArgumentException(ParseError.emptyFlag().toString())
-        }
-
-        if (flag.startsWith("0x")) {
-            throw IllegalArgumentException(
-                ParseError.invalidHexFlag("unsupported hex flag value").toString(),
-            )
-        }
-
-        val parsedFlag =
-            seed.fromName(flag)
-                ?: throw IllegalArgumentException(ParseError.invalidNamedFlag(flag).toString())
-        parsedFlags = parsedFlags.insert(parsedFlag)
-    }
-
-    return parsedFlags
-}
 
 /**
  * Parse a flags value from names only.
  */
-public fun <B : Flags<B>> fromTextStrict(input: String, seed: B): B = fromStrStrict(input, seed)
+public fun <B : FlagsContract> fromTextStrict(input: String, seed: Flags<B>): B =
+    fromStrStrict(input, seed)
