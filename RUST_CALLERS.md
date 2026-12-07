@@ -16,21 +16,24 @@ For every Rust crate this repo owns (under `tmp/`), this file lists every **cros
 
 | package | module | inbound use sites | distinct caller crates | distinct caller repos | codex sites |
 |---|---|---:|---:|---:|---:|
-| `bitflags` | `bitflags` | 4 | 4 | 3 | 0 |
+| `bitflags` | `bitflags` | 7 | 6 | 5 | 0 |
 | `bitflags-smoke-test` | `bitflags_smoke_test` | 0 | 0 | 0 | 0 |
 
 ## `bitflags`
 
-### Inbound symbols (1 distinct, 4 total `use` sites)
+### Inbound symbols (1 distinct, 7 total `use` sites)
 
 Sorted by codex demand, then total demand. The first symbols are the priority queue for porting `bitflags`.
 
-#### `bitflags::bitflags` — 4 site(s) (0 codex, 4 other, 4 caller crates)
+#### `bitflags::bitflags` — 7 site(s) (0 codex, 7 other, 6 caller crates)
 
 - `crossterm-kotlin/crossterm` `src/event.rs:142` — `use bitflags::bitflags`
 - `rama-http-kotlin/rama-http` `src/layer/classify/grpc_errors_as_failures.rs:3` — `use bitflags::bitflags`
 - `ratatui-kotlin/ratatui-core` `src/style.rs:72` — `use bitflags::bitflags`
 - `ratatui-kotlin/ratatui-widgets` `src/borders.rs:3` — `use bitflags::bitflags`
+- `symphonia-kotlin/symphonia-core` `src/audio/channels.rs:9` — `use bitflags::bitflags`
+- `symphonia-kotlin/symphonia-core` `src/formats/mod.rs:20` — `use bitflags::bitflags`
+- `tower-http-kotlin/tower-http` `src/classify/grpc_errors_as_failures.rs:2` — `use bitflags::bitflags`
 
 ## `bitflags-smoke-test`
 
