@@ -8,8 +8,6 @@ public data class NamedFlag<B : FlagsContract>(
     public val name: String,
     public val flag: B,
 ) {
-    public fun name(): String = name
-
     public fun value(): B = flag
 }
 
