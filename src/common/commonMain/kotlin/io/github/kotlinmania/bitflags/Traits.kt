@@ -282,6 +282,6 @@ public abstract class Flags<B : FlagsContract>(
  * Legacy flags contract for macro-generated flag sets.
  */
 public abstract class BitFlags<B : FlagsContract>(
-    bits: ULong,
-) : Flags<B>(bits),
+    rawBits: ULong,
+) : Flags<B>(rawBits),
     ImplementedByBitFlagsMacro
