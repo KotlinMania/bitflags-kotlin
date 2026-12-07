@@ -1,4 +1,4 @@
-// port-lint: tests iter.rs
+// port-lint: tests tests/iter.rs
 package io.github.kotlinmania.bitflags
 
 import kotlin.test.Test
@@ -90,6 +90,19 @@ public class IterTest {
         assertEquals(expected.size, allNamed.size)
         for (flag in expected) {
             assertTrue(allNamed.contains(flag), "Missing flag $flag")
+        }
+    }
+
+    @Test
+    public fun roundtrip() {
+        for (bits in 0uL..255uL) {
+            val flags = TestFlags.fromBitsRetain(bits)
+            var collected = TestFlags.empty()
+            val it = flags.iter()
+            while (it.hasNext()) {
+                collected = collected or it.next()
+            }
+            assertEquals(flags.bits(), collected.bits(), "roundtrip iter for bits=$bits")
         }
     }
 }
