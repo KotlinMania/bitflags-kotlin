@@ -1,4 +1,4 @@
-// port-lint: tests parser.rs
+// port-lint: tests tests/parser.rs
 package io.github.kotlinmania.bitflags
 
 import kotlin.test.Test
@@ -58,6 +58,32 @@ public class ParserTest {
 
         val err5 = assertFailsWith<IllegalArgumentException> { fromStrStrict("0x1", TestFlags.empty()) }
         assertTrue(err5.message?.startsWith("invalid hex flag") == true)
+
+        val err6 = assertFailsWith<IllegalArgumentException> { fromStr("0xfffffffffffffffff", TestFlags.empty()) }
+        assertTrue(err6.message?.startsWith("invalid hex flag") == true)
+    }
+
+    @Test
+    public fun roundtrip() {
+        for (bits in 0uL..255uL) {
+            val flags = TestFlags.fromBitsRetain(bits)
+            val text = toText(flags)
+            assertEquals(flags.bits(), fromStr(text, TestFlags.empty()).bits(), "roundtrip toText/fromStr bits=$bits")
+
+            val truncText = toTextTruncate(flags)
+            assertEquals(
+                flags.truncate().bits(),
+                fromStrTruncate(truncText, TestFlags.empty()).bits(),
+                "roundtrip truncate bits=$bits",
+            )
+
+            val strictText = toTextStrict(flags)
+            assertEquals(
+                flags.truncate().bits(),
+                fromStrStrict(strictText, TestFlags.empty()).bits(),
+                "roundtrip strict bits=$bits",
+            )
+        }
     }
 
     @Test

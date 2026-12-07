@@ -10,6 +10,7 @@ public class IsEmptyTest {
         case(true, TestFlags.empty())
         case(false, TestFlags.A)
         case(false, TestFlags.ABC)
+        case(false, TestFlags.fromBitsRetain(1uL shl 3))
         case(false, TestFlags.ABC or TestFlags.fromBitsRetain(1uL shl 3))
         case(true, TestZero.empty())
         case(true, TestEmpty.empty())
